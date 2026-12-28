@@ -1,5 +1,12 @@
 import sqlite3
 import database 
+import init_db
+
+def ler_id(mensagem):
+    numero = int(input(mensagem))
+    if abs(numero) >= 2**63:
+        raise ValueError
+    return numero
 
 def exibir_menu():
     print("\n" + "="*30)
@@ -18,13 +25,14 @@ def exibir_menu():
     print("---")
     print("10. Realizar Empréstimo")
     print("11. Realizar Devolução")
-    print("12. Histórico de Empréstimos por Leitor")
+    print("12. Empréstimos Ativos por Leitor")
     print("13. Relatório de Livros Atrasados (+30 dias)")
     print("0. Sair")
     print("="*30)
 
 def main():
     con = sqlite3.connect("library.db")
+    init_db.create_tables(con)
     cur = con.cursor()
 
     while True:
@@ -47,7 +55,7 @@ def main():
         elif opcao == "3":
             print("\n[BUSCAR LIVRO POR ID]")
             try:
-                id_livro = int(input("Digite o ID do livro que deseja buscar: "))
+                id_livro = ler_id("Digite o ID do livro que deseja buscar: ")
                 book = database.get_book_by_id(id_livro, cur)
                 
                 if not book:
@@ -64,7 +72,7 @@ def main():
         elif opcao == "4":
             print("\n[ATUALIZAR LIVRO]")
             try:
-                id_livro = int(input("Digite o ID do livro que deseja atualizar: "))
+                id_livro = ler_id("Digite o ID do livro que deseja atualizar: ")
                 database.update_book(id_livro, cur, con)
             except ValueError:
                 print("Por favor, digite um ID numérico válido.")
@@ -72,7 +80,7 @@ def main():
         elif opcao == "5":
             print("\n[DELETAR LIVRO]")
             try:
-                id_livro = int(input("Digite o ID do livro que deseja deletar: "))
+                id_livro = ler_id("Digite o ID do livro que deseja deletar: ")
                 database.delete_book(id_livro, cur, con)
             except ValueError:
                 print("Por favor, digite um ID numérico válido.")
@@ -93,7 +101,7 @@ def main():
         elif opcao == "8":
             print("\n[ATUALIZAR LEITOR]")
             try:
-                id_leitor = int(input("Digite o ID do leitor que deseja atualizar: "))
+                id_leitor = ler_id("Digite o ID do leitor que deseja atualizar: ")
                 database.update_reader(id_leitor, cur, con)
             except ValueError:
                 print("Por favor, digite um ID numérico válido.")
@@ -101,7 +109,7 @@ def main():
         elif opcao == "9":
             print("\n[DELETAR LEITOR]")
             try:
-                id_leitor = int(input("Digite o ID do leitor que deseja deletar: "))
+                id_leitor = ler_id("Digite o ID do leitor que deseja deletar: ")
                 database.delete_reader(id_leitor, cur, con)
             except ValueError:
                 print("Por favor, digite um ID numérico válido.")
@@ -109,12 +117,10 @@ def main():
         elif opcao == "10":
             print("\n[NOVO EMPRÉSTIMO]")
             try:
-                id_livro = int(input("Digite o ID do livro: "))
-                id_leitor = int(input("Digite o ID do leitor: "))
+                id_livro = ler_id("Digite o ID do livro: ")
+                id_leitor = ler_id("Digite o ID do leitor: ")
                 
-                sucesso = database.loan(id_livro, id_leitor, cur, con)
-                if sucesso:
-                    print("Empréstimo realizado com sucesso!")
+                database.loan(id_livro, id_leitor, cur, con)
 
             except ValueError:
                 print("IDs precisam ser números inteiros.")
@@ -122,7 +128,7 @@ def main():
         elif opcao == "11":
             print("\n[DEVOLUÇÃO DE LIVRO]")
             try:
-                id_livro = int(input("Digite o ID do livro sendo devolvido: "))
+                id_livro = ler_id("Digite o ID do livro sendo devolvido: ")
                 database.return_book(id_livro, cur, con)
             except ValueError:
                 print("Por favor, digite um ID numérico válido.")
@@ -130,7 +136,7 @@ def main():
         elif opcao == "12":
             print("\n[EMPRÉSTIMOS ATIVOS DO LEITOR]")
             try:
-                id_leitor = int(input("Digite o ID do leitor para buscar os empréstimos: "))
+                id_leitor = ler_id("Digite o ID do leitor para buscar os empréstimos: ")
                 ativos = database.get_books_by_reader(id_leitor, cur)
                 
                 if not ativos:
@@ -149,11 +155,11 @@ def main():
             if not overdue:
                 print("Nenhum livro atrasado! Todos os prazos estão em dia.")
             else:
-                print(f"Alerta: {len(overdue)} empréstimos com mais de 30 dias de atraso!")
+                print(f"Alerta: {len(overdue)} empréstimo(s) com o prazo de 30 dias vencido!")
                 print("-" * 60)
                 for o in overdue:
                     print(f"Livro ID: {o[0]} | '{o[1]}' ({o[2]})")
-                    print(f"Leitor: {o[3]} | Retirado em: {o[4]} ({o[5]} dias de atraso)")
+                    print(f"Leitor: {o[3]} | Retirado em: {o[4]} ({o[5]} dia(s) de atraso)")
                     print("-" * 60)
 
         elif opcao == "0":
@@ -166,4 +172,7 @@ def main():
     con.close()
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (EOFError, KeyboardInterrupt):
+        print("\nEncerrando o sistema da biblioteca. Até mais!")

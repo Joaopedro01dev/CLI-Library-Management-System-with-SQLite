@@ -4,13 +4,13 @@ import sqlite3
 def create_book(cur, con):
     
     while True:
-        title = input("Digite o título do livro: ").strip().title()
+        title = input("Digite o título do livro: ").strip()
         if title:
             break
         print("O campo não pode ser vazio!")
 
     while True:
-        author = input("Digite o nome do autor do livro: ").strip().title()
+        author = input("Digite o nome do autor do livro: ").strip()
         if author:
             break
         print("O campo não pode ser vazio!")
@@ -46,11 +46,11 @@ def update_book(book_id, cur, con):
         print(f"Erro ao buscar dados do livro: {e}")
         return
 
-    new_title = input("Digite o novo título ou pressione ENTER para manter: ").strip().title()
+    new_title = input("Digite o novo título ou pressione ENTER para manter: ").strip()
     if not new_title:
         new_title = current_title
 
-    new_author = input("Digite o novo autor ou pressione ENTER para manter: ").strip().title()
+    new_author = input("Digite o novo autor ou pressione ENTER para manter: ").strip()
     if not new_author:
         new_author = current_author
 
@@ -81,11 +81,17 @@ def delete_book(book_id, cur, con):
             return
         
         cur.execute("""
+            DELETE FROM loan
+            WHERE book_id = ?;
+        """, (book_id,))
+
+        cur.execute("""
             DELETE FROM book
             WHERE id = ?;
         """, (book_id,))
 
         if cur.rowcount == 0:
+            con.rollback()
             print("Erro! Livro não encontrado no banco de dados!")
             return
 
@@ -128,7 +134,7 @@ def get_book_by_id(book_id, cur):
 # Readers
 def create_reader(cur, con):
     while True:
-        name = input("Digite o nome do leitor: ").strip().title()
+        name = input("Digite o nome do leitor: ").strip()
         if name:
             break
     
@@ -145,6 +151,7 @@ def create_reader(cur, con):
 
     except sqlite3.Error as e:
 
+        con.rollback()
         print(f"Erro ao criar o leitor: {e}")
 
 
@@ -161,7 +168,7 @@ def update_reader(reader_id, cur, con):
         print(f"Erro ao procurar o leitor: {e}")
         return
     
-    new_name = input("Digite um novo nome ou pressione ENTER para manter: ").strip().title()
+    new_name = input("Digite um novo nome ou pressione ENTER para manter: ").strip()
     if not new_name:
         new_name = current_reader[0]
 
@@ -189,7 +196,16 @@ def delete_reader(reader_id, cur, con):
         if not cur.fetchone():
             print("Leitor não encontrado!")
             return
-        
+
+        cur.execute("""
+            SELECT id FROM loan
+            WHERE reader_id = ? AND return_date IS NULL;
+        """, (reader_id,))
+
+        if cur.fetchone():
+            print("Erro: O leitor possui livros emprestados no momento!")
+            return
+
         cur.execute("""
             DELETE FROM loan
             WHERE reader_id = ?;
@@ -201,6 +217,7 @@ def delete_reader(reader_id, cur, con):
         """, (reader_id,))
 
         con.commit()
+        print("Leitor deletado com sucesso!")
 
     except sqlite3.Error as e:
         con.rollback()
@@ -230,7 +247,7 @@ def get_reader_by_id(reader_id, cur):
         return reader
     
     except sqlite3.Error as e:
-        print(f"Erro ao pegar o leitor '{reader_id}: {e}'")
+        print(f"Erro ao pegar o leitor '{reader_id}': {e}")
         return None
 
 # Loan
@@ -257,7 +274,7 @@ def loan(book_id, reader_id, cur, con):
             
         cur.execute("""
             INSERT INTO loan (reader_id, book_id, loan_date)
-            VALUES (?, ?, DATE('now'));
+            VALUES (?, ?, DATE('now', 'localtime'));
         """, (reader_id, book_id))
 
         con.commit()
@@ -286,7 +303,7 @@ def return_book(book_id, cur, con):
 
         cur.execute("""
             UPDATE loan
-            SET return_date = DATE('now')
+            SET return_date = DATE('now', 'localtime')
             WHERE id = ?;
         """, (loan_id,))
 
@@ -320,11 +337,11 @@ def get_books_by_reader(reader_id, cur):
 def get_overdue_books(cur):
     try:
         cur.execute("""
-            SELECT book.id AS book_id, book.title, book.author, reader.name AS reader_name, loan.loan_date, CAST(JULIANDAY('now') - JULIANDAY(loan.loan_date) AS INTEGER) AS days_overdue
+            SELECT book.id AS book_id, book.title, book.author, reader.name AS reader_name, loan.loan_date, CAST(JULIANDAY(DATE('now', 'localtime')) - JULIANDAY(loan.loan_date) AS INTEGER) - 30 AS days_overdue
             FROM loan
             JOIN book ON book.id = loan.book_id
             JOIN reader ON reader.id = loan.reader_id
-            WHERE loan.return_date IS NULL AND loan.loan_date < DATE('now', '-30 days');
+            WHERE loan.return_date IS NULL AND loan.loan_date < DATE('now', 'localtime', '-30 days');
         """)
 
         overdue_books = cur.fetchall()
